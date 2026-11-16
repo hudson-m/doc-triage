@@ -21,8 +21,10 @@ to the repository, which the rest of the pipeline avoids.
   environment has no cost of its own, so sharing it trades network isolation between staging
   and production for zero cost. With a quota increase, each GitHub environment gets its own.
 - **Identity:** one Entra app registration per environment. Its only credential is a federated
-  credential trusting GitHub's OIDC tokens for `repo:hudson-m/doc-triage:environment:<env>`.
-  It has Contributor on its own resource group and a custom role on the shared environment
+  credential trusting GitHub's OIDC tokens for
+  `repo:hudson-m@22513415/doc-triage@1455268726:environment:<env>`. The repository uses GitHub's
+  immutable subject claims, which name the owner and repository by ID: a repository deleted and
+  recreated under the same name gets a new ID and cannot reuse the trust. It has Contributor on its own resource group and a custom role on the shared environment
   that allows only `read` and `join`. The staging workflow cannot get a token that changes
   production or the shared environment, and there is no client secret to leak or rotate.
 - **Deploy:** the CD job signs in with `azure/login` (OIDC), runs
