@@ -9,7 +9,7 @@
     "eval": "node src/eval.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
+    "@anthropic-ai/sdk": "1.14.0",
     "@doc-triage/core": "*",
     "@fastify/static": "10.1.10",
     "fastify": "5.12.8",
