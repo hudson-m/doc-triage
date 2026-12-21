@@ -21,6 +21,15 @@ JOIN_ROLE="Container Apps Environment Joiner (doc-triage)"
 # Public placeholder until CD deploys the real image. It listens on 80; the app listens on 3000.
 PLACEHOLDER_IMAGE="mcr.microsoft.com/k8se/quickstart:latest"
 
+# The OIDC token's subject starts with this prefix. Repositories created with GitHub's immutable
+# subject claims use owner and repository IDs (repo:owner@123/name@456), not repo:owner/name, so the
+# prefix is read from GitHub instead of being built from the name. Needs `gh auth login`.
+SUB_PREFIX="${SUB_PREFIX:-$(gh api "repos/${REPO}/actions/oidc/customization/sub" --jq .sub_claim_prefix)}"
+if [[ "$SUB_PREFIX" != repo:* ]]; then
+  echo "Could not read the OIDC subject prefix for ${REPO}; set SUB_PREFIX." >&2
+  exit 1
+fi
+
 subscription_id="$(az account show --query id -o tsv)"
 echo "Subscription: $(az account show --query name -o tsv)"
 az provider register --namespace Microsoft.App --wait
@@ -84,13 +93,18 @@ for env in staging production; do
   fi
 
   # Trust tokens GitHub issues for this repository AND this environment only.
+  # Create or update, so re-running also fixes a credential whose subject is out of date.
+  credential="{
+    \"name\": \"github-${env}\",
+    \"issuer\": \"https://token.actions.githubusercontent.com\",
+    \"subject\": \"${SUB_PREFIX}:environment:${env}\",
+    \"audiences\": [\"api://AzureADTokenExchange\"]
+  }"
   if [[ -z "$(az ad app federated-credential list --id "$client_id" --query "[?name=='github-${env}'].name" -o tsv)" ]]; then
-    az ad app federated-credential create --id "$client_id" --parameters "{
-      \"name\": \"github-${env}\",
-      \"issuer\": \"https://token.actions.githubusercontent.com\",
-      \"subject\": \"repo:${REPO}:environment:${env}\",
-      \"audiences\": [\"api://AzureADTokenExchange\"]
-    }" --output none
+    az ad app federated-credential create --id "$client_id" --parameters "$credential" --output none
+  else
+    az ad app federated-credential update --id "$client_id" --federated-credential-id "github-${env}" \
+      --parameters "$credential" --output none
   fi
 
   sp_object_id="$(az ad sp show --id "$client_id" --query id -o tsv)"
